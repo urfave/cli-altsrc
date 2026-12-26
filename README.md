@@ -11,11 +11,28 @@ flag values from JSON, YAML, and TOML. The extension keeps third-party libraries
 
 ### Example
 
+Save this example as `example/main.go` and run `go run ./example` from the
+repository root. Each flag takes the first matching value in its source chain.
+[config.yaml](.testdata/config.yaml) supplies the
+enthusiasm level and [alt-config.yaml](.testdata/alt-config.yaml) supplies the
+missing name.
+
 ```go
-	configFiles := []string{
-		filepath.Join(testdataDir, "config.yaml"),
-		filepath.Join(testdataDir, "alt-config.yaml"),
-	}
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	altsrc "github.com/urfave/cli-altsrc/v3"
+	"github.com/urfave/cli-altsrc/v3/yaml"
+	"github.com/urfave/cli/v3"
+)
+
+func main() {
+	primary := altsrc.StringSourcer(".testdata/config.yaml")
+	fallback := altsrc.StringSourcer(".testdata/alt-config.yaml")
 
 	app := &cli.Command{
 		Name: "greet",
@@ -23,12 +40,18 @@ flag values from JSON, YAML, and TOML. The extension keeps third-party libraries
 			&cli.StringFlag{
 				Name:    "name",
 				Aliases: []string{"n"},
-				Sources: yaml.YAML("greet.name", configFiles...),
+				Sources: cli.NewValueSourceChain(
+					yaml.YAML("greet.name", primary),
+					yaml.YAML("greet.name", fallback),
+				),
 			},
 			&cli.IntFlag{
 				Name:    "enthusiasm",
 				Aliases: []string{"!"},
-				Sources: yaml.YAML("greet.enthusiasm", configFiles...),
+				Sources: cli.NewValueSourceChain(
+					yaml.YAML("greet.enthusiasm", primary),
+					yaml.YAML("greet.enthusiasm", fallback),
+				),
 			},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
@@ -43,13 +66,12 @@ flag values from JSON, YAML, and TOML. The extension keeps third-party libraries
 		},
 	}
 
-	// Simulating os.Args
-	os.Args = []string{"greet"}
-
 	if err := app.Run(context.Background(), os.Args); err != nil {
-		fmt.Fprintf(os.Stdout, "OH NO: %[1]v\n", err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 
 	// Output:
 	// Hello, Berry!
+}
 ```
